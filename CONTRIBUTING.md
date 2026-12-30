@@ -14,7 +14,7 @@ To sign off commits you already made, run `git rebase --signoff main` and push a
 
 ## Development
 
-You need Node 24, pnpm (the version is pinned in `package.json`) and Docker, since the tests start Postgres with Testcontainers.
+You need Node 24, pnpm (the version is pinned in `package.json`) and Docker, since the tests start Postgres with Testcontainers. semantic-release needs Node 26, which only the CI jobs that run it use: on Node 24, `pnpm install` warns about its packages, which you can ignore.
 
 ```sh
 pnpm install

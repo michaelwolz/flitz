@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: pnpm/setup@v3
         with:
-          runtime: node@24
+          runtime: node@26
           install: false
       - run: bash scripts/test-release-request.sh
       - run: pnpm install --frozen-lockfile --filter flitz

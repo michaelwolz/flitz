@@ -48,11 +48,11 @@ export function cookieOf(response: Response) {
     .join("; ");
 }
 
-export function signUp(app: App, email: string, { name = email.split("@")[0], origin = "", password: chosen = password } = {}) {
+export function signUp(app: App, email: string, { name = email.split("@")[0], origin = "" } = {}) {
   return app.request(`${origin}/api/auth/sign-up/email`, {
     method: "POST",
     headers: { "content-type": "application/json", ...newClient() },
-    body: JSON.stringify({ name, email, password: chosen }),
+    body: JSON.stringify({ name, email, password }),
   });
 }
 

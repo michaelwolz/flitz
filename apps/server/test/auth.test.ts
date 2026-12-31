@@ -176,32 +176,6 @@ test("signing up again before verifying sends a new verification link", async ()
   expect(emailsTo("again@example.com", "Verify")).toHaveLength(2);
 });
 
-test("a verification link activates only the password and sign-in methods of its own sign-up", async () => {
-  const app = await instance({ ...env, MICROSOFT_CLIENT_ID: "microsoft-client", MICROSOFT_CLIENT_SECRET: "microsoft-secret" });
-  const stranger = { password: "a stranger's password" };
-  const expectOnlyOwner = async (email: string) => {
-    expect((await signIn(app, email)).status).toBe(200);
-    expect((await signIn(app, email, stranger.password)).status).toBe(401);
-  };
-
-  await signUp(app, "claimed-before@example.com", stranger);
-  await verifiedUser(app, "claimed-before@example.com");
-  await expectOnlyOwner("claimed-before@example.com");
-
-  await signUp(app, "claimed-after@example.com");
-  const ownLink = lastEmailTo("claimed-after@example.com", "Verify")?.match(/https?:\/\/\S+/)?.[0] ?? "";
-  await signUp(app, "claimed-after@example.com", stranger);
-  expect(cookieOf(await app.request(ownLink))).toContain("session_token");
-  await openEmailLink(app, "claimed-after@example.com", "Verify");
-  await expectOnlyOwner("claimed-after@example.com");
-
-  const microsoft = { endpoint: "/api/auth/sign-in/social", email: "claimed-social@example.com", emailVerified: false } as const;
-  await microsoftOAuth(app, microsoft);
-  await verifiedUser(app, microsoft.email);
-  await expectOnlyOwner(microsoft.email);
-  expect(cookieOf(await microsoftOAuth(app, microsoft))).not.toContain("session_token");
-});
-
 test("an unverified password user gets no session", async () => {
   const signedUp = await signUp(open.app, "unverified@example.com");
   expect(signedUp.status).toBe(200);

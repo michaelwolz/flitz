@@ -25,10 +25,9 @@ import {
 } from "@flitzlink/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, createEmailVerificationToken } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt, magicLink } from "better-auth/plugins";
 import nodemailer from "nodemailer";
-import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { type SystemEmail, systemEmail } from "./email.ts";
 import { lowercaseList, required } from "./env.ts";
@@ -120,52 +119,6 @@ export function createAuth(
     });
   }
 
-  const sendVerification = (email: string, url: string) =>
-    sendEmail(
-      email,
-      "Verify your email for flitz",
-      systemEmail({
-        heading: "Verify your email",
-        intro: `Confirm your email address for flitz on ${host}.`,
-        actionLabel: "Verify email",
-        actionUrl: url,
-        details: [
-          `You get this email because an account on ${host} uses this address. The link confirms that the address is yours and signs you in. It works for 1 hour.`,
-          "If you didn't create this account, ignore this email.",
-        ],
-        host,
-      }),
-    );
-
-  const signUpPassword = (userId: string, signUp: string) => `sign-up-password:${userId}:${signUp}`;
-
-  /** Anyone can sign up with an unverified address, so a repeated sign-up's password only applies once its own link is opened. */
-  async function sendRepeatedSignUpLink(user: { id: string; email: string }, password: string, callbackURL = "/") {
-    const context = await auth.$context;
-    const signUp = randomUUID();
-    await db.insert(verifications).values({
-      identifier: signUpPassword(user.id, signUp),
-      value: await context.password.hash(password),
-      expiresAt: new Date(Date.now() + verificationSeconds * 1000),
-    });
-    const token = await createEmailVerificationToken(context.secret, user.email, undefined, verificationSeconds, { userId: user.id });
-    sendVerification(user.email, `${context.baseURL}/verify-email?${new URLSearchParams({ token, callbackURL, signUp })}`);
-  }
-
-  async function applySignUpPassword(userId: string, request?: Request) {
-    const signUp = request && new URL(request.url).searchParams.get("signUp");
-    if (!signUp) return;
-    await db.transaction(async (tx) => {
-      const [pending] = await tx
-        .delete(verifications)
-        .where(and(eq(verifications.identifier, signUpPassword(userId, signUp)), gt(verifications.expiresAt, new Date())))
-        .returning();
-      if (!pending) throw new APIError("UNAUTHORIZED", { code: "INVALID_TOKEN", message: "This verification link is no longer valid." });
-      await tx.delete(accounts).where(eq(accounts.userId, userId));
-      await tx.insert(accounts).values({ userId, accountId: userId, providerId: "credential", password: pending.value });
-    });
-  }
-
   const auth = betterAuth({
     secret: required(env, "AUTH_SECRET"),
     baseURL,
@@ -218,16 +171,30 @@ export function createAuth(
       onPasswordReset: ({ user }) => revokeOAuthGrants(user.id),
       onExistingUserSignUp: async ({ user }, request) => {
         if (user.emailVerified) return;
-        const { password, callbackURL } = await request!.json();
-        await sendRepeatedSignUpLink(user, password, callbackURL);
+        const body = await request?.json().catch(() => undefined);
+        await auth.api.sendVerificationEmail({ body: { email: user.email, callbackURL: body?.callbackURL } });
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
       expiresIn: verificationSeconds,
-      sendVerificationEmail: async ({ user, url }) => sendVerification(user.email, url),
-      beforeEmailVerification: (user, request) => applySignUpPassword(user.id, request),
+      sendVerificationEmail: async ({ user, url }) =>
+        sendEmail(
+          user.email,
+          "Verify your email for flitz",
+          systemEmail({
+            heading: "Verify your email",
+            intro: `Confirm your email address for flitz on ${host}.`,
+            actionLabel: "Verify email",
+            actionUrl: url,
+            details: [
+              `You get this email because an account on ${host} uses this address. The link confirms that the address is yours and signs you in. It works for 1 hour.`,
+              "If you didn't create this account, ignore this email.",
+            ],
+            host,
+          }),
+        ),
       autoSignInAfterVerification: true,
     },
     account: { accountLinking: { trustedProviders: ["microsoft"], disableImplicitLinking: true } },

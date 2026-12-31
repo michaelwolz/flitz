@@ -136,7 +136,7 @@ export async function createApp(
   app.get(
     "/app/assets/*",
     cacheControl("public, max-age=31536000, immutable"),
-    serveStatic({ rewriteRequestPath: (path) => join(webApp, path.slice("/app".length)) }),
+    serveStatic({ root: webApp, rewriteRequestPath: (path) => path.slice("/app".length) }),
   );
   app.get("/app/*", cacheControl("no-cache"), serveStatic({ path: join(webApp, "index.html") }));
   app.get("/", (c) => (c.var.domain === null ? c.redirect("/app/sign-up") : c.notFound()));

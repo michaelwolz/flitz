@@ -119,7 +119,7 @@ export function createAuth(
     });
   }
 
-  const auth = betterAuth({
+  return betterAuth({
     secret: required(env, "AUTH_SECRET"),
     baseURL,
     database: drizzleAdapter(db, {
@@ -169,11 +169,6 @@ export function createAuth(
           }),
         ),
       onPasswordReset: ({ user }) => revokeOAuthGrants(user.id),
-      onExistingUserSignUp: async ({ user }, request) => {
-        if (user.emailVerified) return;
-        const body = await request?.json().catch(() => undefined);
-        await auth.api.sendVerificationEmail({ body: { email: user.email, callbackURL: body?.callbackURL } });
-      },
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -283,7 +278,6 @@ export function createAuth(
       cimd({ fetchClientMetadataResource: fetchClientMetadata, metadataProfile: "mcp-2026-07-28" }),
     ],
   });
-  return auth;
 }
 
 export type Mailer = ReturnType<typeof createMailer>;

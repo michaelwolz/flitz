@@ -164,16 +164,17 @@ test("an ADMIN_EMAILS user who signed up earlier is promoted on the next sign-in
   expect((await roles(after, admin.cookie))["grace-promote@example.com"]).toBe("admin");
 });
 
-test("signing up again before verifying sends a new verification link", async () => {
+test("signing up again before verifying sends nothing and keeps the first password, and signing in sends a new link", async () => {
   const app = await instance(await testEnv(invitationOnly));
-  expect((await signUp(app, "again@example.com")).status).toBe(200);
-  expect((await signUp(app, "again@example.com")).status).toBe(200);
-  expect(emailsTo("again@example.com", "Verify")).toHaveLength(2);
+  await signUp(app, "again@example.com");
+  expect((await signUp(app, "again@example.com", { password: "another password" })).status).toBe(200);
+  expect(emailsTo("again@example.com", "Verify")).toHaveLength(1);
 
+  expect((await signIn(app, "again@example.com", "another password")).status).toBe(401);
+  expect((await signIn(app, "again@example.com")).status).toBe(403);
+  expect(emailsTo("again@example.com", "Verify")).toHaveLength(2);
   const again = cookieOf(await openEmailLink(app, "again@example.com", "Verify"));
   expect(await roles(app, again)).toEqual({ "again@example.com": "admin" });
-  expect((await signUp(app, "again@example.com")).status).toBe(200);
-  expect(emailsTo("again@example.com", "Verify")).toHaveLength(2);
 });
 
 test("an unverified password user gets no session", async () => {
